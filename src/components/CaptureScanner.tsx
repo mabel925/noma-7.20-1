@@ -1,3 +1,4 @@
+import { CameraPreview } from "./CameraPreview";
 import { t, useLanguage } from "../i18n/language";
 import { PersistentImage } from "./PersistentImage";
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -3926,7 +3927,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                 />
               ) : (
                 <>
-                  <video
+                  <CameraPreview
                     ref={videoRef}
                     className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
                     autoPlay
@@ -3975,7 +3976,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                   className="absolute w-full h-full object-cover"
                 />
               ) : cameraActive ? (
-                <video
+                <CameraPreview
                   ref={videoRef}
                   className="absolute w-full h-full object-cover"
                   autoPlay
@@ -4468,7 +4469,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                 {/* 1. Sub Location Capture (Live Viewport) */}
                 {storageFlowStep === "sub_capture" && (
                   <>
-                    <video
+                    <CameraPreview
                       ref={videoRef}
                       className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
                       autoPlay
@@ -4541,7 +4542,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                 {/* 3. Parent Location Capture */}
                 {storageFlowStep === "parent_capture" && (
                   <>
-                    <video
+                    <CameraPreview
                       ref={videoRef}
                       className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
                       autoPlay

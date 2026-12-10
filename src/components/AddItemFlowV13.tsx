@@ -1,3 +1,4 @@
+import { CameraPreview } from "./CameraPreview";
 import { t } from "../i18n/language";
 import { PersistentImage } from "./PersistentImage";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1432,7 +1433,7 @@ export const AddItemFlowV13: React.FC<AddItemFlowV13Props> = ({ isOpen, onClose,
               renderInactiveLocation(parentSpace, "parent")
             ) : (
               <>
-                {spaceHasSkin(parentSpace, "camera") ? <PersistentImage src={spaceSkinUrl(parentSpace, "camera")} alt="" /> : <video ref={videoRef} className="noma-add-live-video" autoPlay playsInline muted />}
+                {spaceHasSkin(parentSpace, "camera") ? <PersistentImage src={spaceSkinUrl(parentSpace, "camera")} alt="" /> : <CameraPreview ref={videoRef} className="noma-add-live-video" autoPlay playsInline muted />}
                 {renderCameraTitle(parentSpace, "parent")}
               </>
             )}
@@ -1444,7 +1445,7 @@ export const AddItemFlowV13: React.FC<AddItemFlowV13Props> = ({ isOpen, onClose,
                     <PersistentImage src={spaceSkinUrl(subSpace, "camera")} alt="" />
                     {renderCameraTitle(subSpace, "sub")}
                   </>
-                ) : <><video ref={videoRef} className="noma-add-live-video" autoPlay playsInline muted />{renderCameraTitle(subSpace, "sub")}</>}
+                ) : <><CameraPreview ref={videoRef} className="noma-add-live-video" autoPlay playsInline muted />{renderCameraTitle(subSpace, "sub")}</>}
                 {renderRecentSpace("camera", subSpace, "sub")}
               </div>
             ) : (
