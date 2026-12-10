@@ -1229,7 +1229,7 @@ const LocationRetakeCapture: React.FC<{
           <>
             <CameraPreview
               ref={videoRef}
-              className={`absolute inset-0 block h-full w-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
+              className="absolute inset-0 block h-full w-full object-cover object-center"
               autoPlay
               playsInline
               muted
@@ -1496,7 +1496,7 @@ const LocationImageEditFlow: React.FC<{
           <div className="relative h-[424px] w-[350px] overflow-hidden rounded-[36px] bg-[#1b1b1b] shadow-[0_12px_32px_rgba(35,33,33,0.14)]">
             {phase === "capture" ? (
               <>
-                <CameraPreview ref={videoRef} className={`absolute inset-0 h-full w-full object-cover ${cameraActive ? "opacity-100" : "opacity-0"}`} autoPlay playsInline muted />
+                <CameraPreview ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay playsInline muted />
                 {!cameraActive && <div className="absolute inset-0 bg-[#1b1b1b]" />}
                 {cameraError && <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[16px] leading-snug text-white/75">{cameraError}</p>}
                 {!cameraError && <div className="pointer-events-none absolute inset-8 rounded-[28px] border-2 border-white/80" />}

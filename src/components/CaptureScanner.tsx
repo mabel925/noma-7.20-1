@@ -3929,7 +3929,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                 <>
                   <CameraPreview
                     ref={videoRef}
-                    className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
+                    className="absolute inset-0 block w-full h-full object-cover object-center"
                     autoPlay
                     playsInline
                     muted
@@ -4471,7 +4471,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                   <>
                     <CameraPreview
                       ref={videoRef}
-                      className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
+                      className="absolute inset-0 block w-full h-full object-cover object-center"
                       autoPlay
                       playsInline
                       muted
@@ -4544,7 +4544,7 @@ export const CaptureScanner: React.FC<CaptureScannerProps> = ({
                   <>
                     <CameraPreview
                       ref={videoRef}
-                      className={`absolute inset-0 block w-full h-full object-cover object-center ${cameraActive ? "opacity-100" : "opacity-0"}`}
+                      className="absolute inset-0 block w-full h-full object-cover object-center"
                       autoPlay
                       playsInline
                       muted

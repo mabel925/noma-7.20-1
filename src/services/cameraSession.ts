@@ -60,7 +60,7 @@ export const acquireCamera = async (signal: AbortSignal): Promise<CameraLease> =
   }
 };
 
-/** Keep the first intrinsic-size frame hidden until the full-bleed preview has painted. */
+/** Wait for a decoded frame and settled cover geometry before uncovering the video. */
 export const playCameraPreview = async (video: HTMLVideoElement, stream: MediaStream, signal: AbortSignal) => {
   if (signal.aborted) throw abortError();
   video.muted = true;
@@ -68,25 +68,59 @@ export const playCameraPreview = async (video: HTMLVideoElement, stream: MediaSt
   video.srcObject = stream;
   await new Promise<void>((resolve, reject) => {
     let frame: number | undefined;
+    let videoFrame: number | undefined;
     let scheduled = false;
     let settled = false;
+    let previousGeometry = "";
+    let stableSince: number | undefined;
     const cleanup = () => {
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
       video.removeEventListener("loadeddata", ready);
       video.removeEventListener("error", fail);
       if (frame !== undefined) cancelAnimationFrame(frame);
+      if (videoFrame !== undefined) video.cancelVideoFrameCallback(videoFrame);
     };
     const cancel = () => { settled = true; cleanup(); reject(abortError()); };
     const fail = () => { settled = true; cleanup(); reject(new Error("Camera preview could not start.")); };
+    const waitForLayout = (timestamp: number) => {
+      if (settled) return;
+      const parent = video.parentElement;
+      const bounds = parent?.getBoundingClientRect();
+      const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+      const geometry = [
+        video.videoWidth, video.videoHeight, parent?.clientWidth, parent?.clientHeight,
+        bounds?.top, bounds?.left, viewport?.height, viewport?.offsetTop,
+      ].join(":");
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight ||
+          (parent && (!parent.clientWidth || !parent.clientHeight))) {
+        stableSince = undefined;
+      } else if (stableSince === undefined || geometry !== previousGeometry) {
+        stableSince = timestamp;
+      } else if (timestamp - stableSince >= 120) {
+        settled = true;
+        cleanup();
+        resolve();
+        return;
+      }
+      previousGeometry = geometry;
+      frame = requestAnimationFrame(waitForLayout);
+    };
     const ready = () => {
       if (settled || scheduled || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
       scheduled = true;
       video.removeEventListener("loadeddata", ready);
-      // Two paint frames allow WebKit to apply object-fit after metadata arrives.
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => { settled = true; cleanup(); resolve(); });
-      });
+      // loadeddata and play() can resolve before WebKit submits a camera frame.
+      // Keep the cover over the already-visible video surface until its source,
+      // crop and viewport position stop changing (e.g. while a keyboard closes).
+      if (typeof video.requestVideoFrameCallback === "function") {
+        videoFrame = video.requestVideoFrameCallback(() => {
+          videoFrame = undefined;
+          if (!settled) frame = requestAnimationFrame(waitForLayout);
+        });
+      } else {
+        frame = requestAnimationFrame(waitForLayout);
+      }
     };
     const timer = setTimeout(fail, 8000);
     signal.addEventListener("abort", cancel, { once: true });

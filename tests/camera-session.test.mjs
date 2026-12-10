@@ -96,7 +96,7 @@ test("only unsupported camera constraints trigger a simpler video-only retry", a
   lease.release();
 });
 
-test("preview waits for image data and two layout frames before becoming ready", async () => {
+test("preview waits for image data and stable geometry before becoming ready on browsers without video frame callbacks", async () => {
   const frames = new Map();
   let nextFrame = 0;
   const { playCameraPreview } = harness(() => {}, {
@@ -112,11 +112,77 @@ test("preview waits for image data and two layout frames before becoming ready",
   assert.equal(frames.size, 0);
   Object.assign(video, { readyState: 2, videoWidth: 640, videoHeight: 480 });
   video.dispatchEvent(new Event("loadeddata"));
-  frames.get(1)();
+  frames.get(1)(0);
   assert.equal(ready, false);
-  frames.get(2)();
+  frames.get(2)(119);
+  assert.equal(ready, false);
+  frames.get(3)(120);
   await pending;
   assert.equal(ready, true);
+});
+
+test("iOS preview waits for a presented camera frame and restarts settling when its top or size changes", async () => {
+  let layoutFrame;
+  let cameraFrame;
+  let top = 48;
+  const viewport = { height: 600, offsetTop: 48 };
+  const { playCameraPreview } = harness(() => {}, {
+    window: { visualViewport: viewport },
+    requestAnimationFrame: (callback) => { layoutFrame = callback; return 1; },
+    cancelAnimationFrame() {},
+  });
+  const video = new EventTarget();
+  const parent = { clientWidth: 402, clientHeight: 600, getBoundingClientRect: () => ({ top, left: 0 }) };
+  let frameRequests = 0;
+  Object.assign(video, {
+    readyState: 2, videoWidth: 480, videoHeight: 640, parentElement: parent, play: async () => {},
+    requestVideoFrameCallback(callback) { frameRequests += 1; cameraFrame = callback; return 1; },
+    cancelVideoFrameCallback() {},
+  });
+  let ready = false;
+  const pending = playCameraPreview(video, fakeStream(), new AbortController().signal).then(() => { ready = true; });
+  await Promise.resolve();
+  video.dispatchEvent(new Event("loadeddata"));
+  assert.equal(frameRequests, 1, "loadeddata and play do not schedule duplicate video callbacks");
+  assert.equal(layoutFrame, undefined, "play resolving is not a submitted camera frame");
+  cameraFrame();
+  layoutFrame(0);
+  layoutFrame(100);
+  top = 0;
+  viewport.offsetTop = 0;
+  layoutFrame(120);
+  await Promise.resolve();
+  assert.equal(ready, false, "a moving top edge must remain covered");
+  parent.clientHeight = 733;
+  viewport.height = 874;
+  layoutFrame(200);
+  layoutFrame(300);
+  await Promise.resolve();
+  assert.equal(ready, false, "the restored viewport must settle before revealing");
+  layoutFrame(320);
+  await pending;
+  assert.equal(ready, true);
+});
+
+test("aborting while awaiting a native camera frame cancels the callback and never starts layout polling", async () => {
+  let cameraFrame;
+  let cancelledFrame;
+  const { playCameraPreview } = harness(() => {}, {
+    requestAnimationFrame: () => assert.fail("aborted preview must not poll layout"), cancelAnimationFrame() {},
+  });
+  const video = new EventTarget();
+  Object.assign(video, {
+    readyState: 2, videoWidth: 480, videoHeight: 640, play: async () => {},
+    requestVideoFrameCallback(callback) { cameraFrame = callback; return 7; },
+    cancelVideoFrameCallback(id) { cancelledFrame = id; },
+  });
+  const controller = new AbortController();
+  const pending = playCameraPreview(video, fakeStream(), controller.signal);
+  await Promise.resolve();
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(cancelledFrame, 7);
+  cameraFrame();
 });
 
 test("aborting a preview before its first frame cancels readiness", async () => {
