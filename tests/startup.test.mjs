@@ -8,15 +8,22 @@ const updateSource = await readFile(new URL("../src/services/appUpdate.ts", impo
 const swSource = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
-function updateHarness({ currentBuild = "old", targetBuild = "new", offline = false, blockedStorage = false, handoff = false, noActivation = false } = {}) {
+function updateHarness({ currentBuild = "old", targetBuild = "new", offline = false, blockedStorage = false, handoff = false, noActivation = false, failUpdates = 0, deferVersion = false, launchAge = 0 } = {}) {
   const serviceWorker = new EventTarget();
   const timers = new Map();
   let timerId = 0;
+  let now = 100000;
   let checks = 0;
   let reloads = 0;
   let requests = 0;
   let saved = null;
+  let resolveVersion;
+  let rejectVersion;
   const progress = { style: { top: "785px" }, value: "4", getAttribute() { return this.value; }, setAttribute(_, value) { this.value = value; } };
+  const nodes = new Map();
+  for (const id of ["startup-progress-fill", "startup-progress-label", "startup-update-status", "startup-update-message", "startup-update-actions", "startup-update-retry", "startup-update-offline"]) {
+    nodes.set(id, Object.assign(new EventTarget(), { style: {}, hidden: true, textContent: "" }));
+  }
   const worker = (buildId) => ({
     postMessage: (_, ports) => queueMicrotask(() => ports[0].send({ buildId })),
   });
@@ -28,6 +35,7 @@ function updateHarness({ currentBuild = "old", targetBuild = "new", offline = fa
   const registration = {
     update: async () => {
       checks += 1;
+      if (checks <= failUpdates) throw new Error("Download failed");
       if (!noActivation) queueMicrotask(activate);
     },
   };
@@ -43,34 +51,44 @@ function updateHarness({ currentBuild = "old", targetBuild = "new", offline = fa
   });
   const context = vm.createContext({
     exports: {}, console: { warn() {} }, AbortController, MessageChannel: FakeMessageChannel,
+    Date: class extends Date { static now() { return now; } },
     sessionStorage: { setItem: (_, value) => { if (blockedStorage) throw new Error("Blocked"); saved = JSON.parse(value); } },
     fetch: async (url, init) => {
       requests += 1;
       assert.equal(url, "/version.json");
       assert.equal(init.cache, "no-store");
       if (offline) throw new Error("Offline");
+      if (deferVersion) return new Promise((resolve, reject) => { resolveVersion = resolve; rejectVersion = reject; });
       return new Response(JSON.stringify({ buildId: targetBuild }));
     },
     navigator: { serviceWorker },
     document: {
-      documentElement: { dataset: { nomaUpdateHandoff: String(handoff) } },
+      documentElement: { dataset: { nomaUpdateHandoff: String(handoff), nomaLaunchStartedAt: String(now - launchAge) } },
       querySelector: (selector) => selector.includes("meta") ? { content: currentBuild } : progress,
-      getElementById: () => ({ style: {} }),
+      getElementById: (id) => nodes.get(id),
     },
     window: {
-      setTimeout: (callback) => { const id = ++timerId; timers.set(id, callback); return id; },
+      setTimeout: (callback, delay) => { const id = ++timerId; timers.set(id, { callback, due: now + delay }); return id; },
       clearTimeout: (id) => timers.delete(id),
       location: { reload: () => { reloads += 1; } },
     },
   });
   vm.runInContext(outputText, context);
   return {
-    check: context.exports.checkForAppUpdate, activate, progress,
-    timeout: () => [...timers.values()].forEach((callback) => callback()),
+    check: context.exports.checkForAppUpdate, activate, progress, nodes,
+    advance: (ms) => {
+      now += ms;
+      for (const [id, timer] of [...timers]) if (timer.due <= now) { timers.delete(id); timer.callback(); }
+    },
+    resolveVersion: () => resolveVersion(new Response(JSON.stringify({ buildId: targetBuild }))),
+    rejectVersion: () => rejectVersion(new Error("Connection lost")),
     get checks() { return checks; }, get requests() { return requests; },
     get reloads() { return reloads; }, get saved() { return saved; },
   };
 }
+
+const flush = () => new Promise(setImmediate);
+const click = (h, action) => h.nodes.get(`startup-update-${action}`).dispatchEvent(new Event("click"));
 
 test("a downloaded update hands off this launch once before the app mounts", async () => {
   const h = updateHarness();
@@ -98,20 +116,96 @@ test("offline launch enters the cached app without a reload", async () => {
   assert.equal(h.reloads, 0);
 });
 
-test("a slow update releases the launch deadline and cannot reload an active app later", async () => {
-  const h = updateHarness({ noActivation: true });
-  const launch = h.check();
-  await new Promise(setImmediate);
-  h.timeout();
-  assert.equal(await launch, "ready");
+test("a known update stays on the splash past four seconds and reloads during the same launch", async () => {
+  const h = updateHarness({ noActivation: true, launchAge: 15000 });
+  let result;
+  const launch = h.check().then((value) => { result = value; return value; });
+  await flush();
+  assert.equal(h.nodes.get("startup-update-message").textContent, "Updating Noma…");
+  h.advance(12000);
+  await flush();
+  assert.equal(result, undefined, "never mount the stale app while a known update is downloading");
   h.activate();
-  await new Promise(setImmediate);
+  assert.equal(await launch, "reloading");
+  assert.equal(h.reloads, 1);
+  assert.equal(h.saved.startedAt, 85000, "retain the original launch across the splash handoff");
+});
+
+test("installation timeout waits for an explicit retry or offline choice; late activation cannot reload an active app", async () => {
+  const h = updateHarness({ noActivation: true });
+  let result;
+  const launch = h.check().then((value) => { result = value; return value; });
+  await flush();
+  h.advance(60000);
+  await flush();
+  assert.equal(result, undefined);
+  assert.equal(h.nodes.get("startup-update-actions").hidden, false);
+  click(h, "offline");
+  assert.equal(await launch, "ready");
+  assert.equal(h.nodes.get("startup-update-actions").hidden, true);
+  h.activate();
+  await flush();
   assert.equal(h.reloads, 0);
 });
 
-test("blocked handoff storage safely defers an update", async () => {
+test("a failed worker download offers retry, then installs and opens the update in the same launch", async () => {
+  const h = updateHarness({ failUpdates: 1 });
+  const launch = h.check();
+  await flush();
+  assert.equal(h.nodes.get("startup-update-actions").hidden, false);
+  assert.equal(h.reloads, 0);
+  click(h, "retry");
+  assert.equal(await launch, "reloading");
+  assert.equal(h.checks, 2);
+  assert.equal(h.requests, 2);
+  assert.equal(h.nodes.get("startup-update-actions").hidden, true);
+  assert.equal(h.reloads, 1);
+});
+
+test("a version-check timeout permits offline startup and a late response cannot reload it", async () => {
+  const h = updateHarness({ deferVersion: true });
+  const launch = h.check();
+  h.advance(8000);
+  assert.equal(await launch, "ready");
+  h.resolveVersion();
+  await flush();
+  assert.equal(h.reloads, 0);
+  assert.equal(h.checks, 0);
+});
+
+test("a slow version check gets its own budget after a slow entry bundle", async () => {
+  const h = updateHarness({ deferVersion: true, launchAge: 20000 });
+  const launch = h.check();
+  h.advance(5000);
+  h.resolveVersion();
+  assert.equal(await launch, "reloading");
+  assert.equal(h.reloads, 1);
+});
+
+test("losing connection on retry does not silently bypass an already-known update", async () => {
+  const h = updateHarness({ deferVersion: true, failUpdates: 1 });
+  let result;
+  const launch = h.check().then((value) => { result = value; return value; });
+  h.resolveVersion();
+  await flush();
+  click(h, "retry");
+  await flush();
+  h.rejectVersion();
+  await flush();
+  assert.equal(result, undefined);
+  assert.equal(h.nodes.get("startup-update-actions").hidden, false);
+  click(h, "offline");
+  assert.equal(await launch, "ready");
+  assert.equal(h.reloads, 0);
+});
+
+test("blocked handoff storage requires an explicit choice instead of a reload loop", async () => {
   const h = updateHarness({ blockedStorage: true });
-  assert.equal(await h.check(), "ready");
+  const launch = h.check();
+  await flush();
+  assert.equal(h.nodes.get("startup-update-actions").hidden, false);
+  click(h, "offline");
+  assert.equal(await launch, "ready");
   assert.equal(h.reloads, 0);
 });
 

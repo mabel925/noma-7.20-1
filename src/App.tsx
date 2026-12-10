@@ -202,11 +202,12 @@ export default function App() {
   useEffect(() => { setChatDetailItem(null); }, [user?.id]);
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(false);
   const launchStartedAtRef = React.useRef(Number(document.documentElement.dataset.nomaLaunchStartedAt) || Date.now());
+  const appStartedAtRef = React.useRef(Date.now());
   const displayedStartupProgressRef = React.useRef(Number(document.querySelector('#startup-splash [role="progressbar"]')?.getAttribute("aria-valuenow")) || 4);
   const [areStageAssetsReady, setAreStageAssetsReady] = useState(false);
   const [areStartupAssetsReady, setAreStartupAssetsReady] = useState(false);
   const [startupAssetProgress, setStartupAssetProgress] = useState({ loaded: 0, total: 1 });
-  // main.tsx finishes the bounded update gate before mounting React.
+  // main.tsx finishes the splash update gate before mounting React.
   const isVersionCheckReady = true;
   const [isAuthGateReady, setIsAuthGateReady] = useState(!authLoading);
   const [didStartupTimeout, setDidStartupTimeout] = useState(false);
@@ -254,7 +255,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       console.warn("[Startup] Critical startup tasks exceeded 10 seconds; entering the home fallback.");
       setDidStartupTimeout(true);
-    }, Math.max(0, 10000 - (Date.now() - launchStartedAtRef.current)));
+    }, Math.max(0, 10000 - (Date.now() - appStartedAtRef.current)));
     return () => window.clearTimeout(timer);
   }, [isHomeReady]);
 

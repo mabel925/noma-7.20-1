@@ -48,9 +48,9 @@ function showEntry() {
   mobileStarted = true;
   installPwaInstallEvents();
   installAppViewportSync();
-  void preloadStartupAssets();
   void checkForAppUpdate().then((result) => {
     if (result !== 'ready') return;
+    void preloadStartupAssets();
     mobileMounted = true;
     createRoot(document.getElementById('root')!).render(
       <StrictMode>

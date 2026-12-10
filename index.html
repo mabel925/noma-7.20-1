@@ -120,11 +120,41 @@
         color: rgba(35, 33, 33, 0.5);
         font: 400 14px/1.2 system-ui, sans-serif;
       }
+      #startup-update-status {
+        position: absolute;
+        left: 20px;
+        right: 20px;
+        bottom: calc(max(42px, env(safe-area-inset-bottom, 0px) + 18px) + 62px);
+        z-index: 1;
+        text-align: center;
+        color: #232121;
+        font: 400 14px/1.4 system-ui, sans-serif;
+      }
+      #startup-update-message { margin: 0; }
+      #startup-update-actions { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+      #startup-update-actions button {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 22px;
+        background: #fff;
+        color: #232121;
+        font: inherit;
+        cursor: pointer;
+      }
+      #startup-update-status[hidden], #startup-update-actions[hidden] { display: none; }
     </style>
   </head>
   <body style="background:#E9E6E1">
     <div id="startup-splash" role="status" aria-label="Loading Noma">
       <img id="startup-splash-image" src="/startup.jpg" width="1170" height="2532" alt="" loading="eager" fetchpriority="high" decoding="sync" draggable="false" />
+      <div id="startup-update-status" role="status" aria-live="polite" hidden>
+        <p id="startup-update-message"></p>
+        <div id="startup-update-actions" hidden>
+          <button id="startup-update-retry" type="button">Retry</button>
+          <button id="startup-update-offline" type="button">Continue offline</button>
+        </div>
+      </div>
       <div class="startup-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4">
         <div class="startup-progress-track"><span id="startup-progress-fill"></span></div>
         <span id="startup-progress-label">4%</span>
