@@ -238,16 +238,18 @@ body.capture-page-open::before {
   box-shadow: var(--install-sheet-shadow);
   animation: noma-install-enter var(--install-motion-duration) var(--install-motion-easing) both;
 }
-.noma-install-app-icon { display: block; width: var(--install-app-icon); height: var(--install-app-icon); margin-bottom: var(--install-gap); border: var(--install-logo-outline) solid var(--install-white); border-radius: var(--install-logo-radius); }
-.noma-install-sheet h2 { margin: 0; padding-right: var(--install-small-gap); font-size: var(--install-title-type); font-weight: var(--install-weight); line-height: 1.2; }
-.noma-install-sheet > p { margin: var(--install-small-gap) 0 0; font-size: var(--install-body-type); line-height: var(--install-line-height); color: var(--install-muted); }
-.noma-install-steps { display: grid; gap: var(--install-gutter); padding: 0; margin: var(--install-sheet-padding) 0; list-style: none; }
-.noma-install-steps li { display: flex; align-items: flex-start; gap: var(--install-gap); }
+.noma-install-heading { display: flex; align-items: center; gap: var(--install-gap); padding-right: 12px; }
+.noma-install-app-icon { display: block; width: 52px; height: 52px; flex: 0 0 52px; border: var(--install-logo-outline) solid var(--install-white); border-radius: 16px; }
+.noma-install-sheet h2 { margin: 0; font-size: 23px; font-weight: var(--install-weight); line-height: 1.2; }
+.noma-install-heading p { margin: 6px 0 0; font-size: var(--install-body-type); line-height: 1.4; color: var(--install-muted); }
+.noma-install-steps { display: grid; gap: 12px; padding: 0; margin: 24px 0; list-style: none; }
+.noma-install-steps li { display: flex; align-items: center; gap: var(--install-gap); font-size: var(--install-action-type); line-height: 1.4; }
 .noma-install-step-icon { display: grid; width: var(--install-target); height: var(--install-target); flex: 0 0 var(--install-target); place-items: center; border-radius: var(--install-step-radius); background: var(--install-soft); }
 .noma-install-step-icon svg { width: var(--install-icon); height: var(--install-icon); }
-.noma-install-steps h3 { margin: 0 0 var(--install-small-gap); font-size: var(--install-action-type); font-weight: var(--install-weight); line-height: 1.2; }
-.noma-install-steps p { margin: 0; color: var(--install-muted); font-size: var(--install-body-type); line-height: var(--install-line-height); }
-.noma-install-sheet > .noma-install-note { padding: var(--install-nudge-inset); border-radius: var(--install-step-radius); background: var(--install-soft); font-size: var(--install-small-type); }
+.noma-install-step-number { color: var(--install-muted); }
+.noma-install-steps strong { font-weight: var(--install-weight); }
+.noma-install-browser-note { display: flex; align-items: center; gap: 12px; margin: 24px 0; font-size: var(--install-action-type); }
+.noma-install-browser-note svg { width: 22px; height: 22px; flex-shrink: 0; }
 .noma-install-primary { width: 100%; min-height: var(--install-action-height); margin-top: var(--install-small-gap); padding-inline: var(--install-gap); border: 0; border-radius: var(--install-pill-radius); color: var(--install-white); background: var(--install-ink); font: inherit; font-size: var(--install-action-type); font-weight: var(--install-weight); cursor: pointer; }
 .noma-install-primary:disabled { opacity: 0.5; cursor: wait; }
 .noma-install-account-link { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--install-target); margin-top: var(--install-gap); padding: 0; border: 0; color: var(--install-ink); background: transparent; font: inherit; font-size: var(--install-body-type); font-weight: var(--install-weight); cursor: pointer; }

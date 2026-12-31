@@ -1,13 +1,13 @@
 import { t, useLanguage } from "../i18n/language";
 import React from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownToLine, Ellipsis, Share, SquarePlus } from "lucide-react";
+import { Check, Compass, Share, SquarePlus } from "lucide-react";
 import { CloseIcon } from "./CloseIcon";
 import { GradientPillButton } from "./GradientPillButton";
 import { isStandalonePwa } from "../utils/appViewport";
 import {
-  getInstallPlatform, getInstallSnapshot, INSTALL_NUDGE_KEY, INSTALL_NUDGE_SNOOZE_MS,
-  isEmbeddedBrowser, readInstallSnooze, requestPwaInstall, subscribeInstall,
+  canOfferInstall, getInstallPlatform, getInstallSnapshot, INSTALL_NUDGE_KEY, INSTALL_NUDGE_SNOOZE_MS,
+  isEmbeddedBrowser, isIOSSafari, readInstallSnooze, requestPwaInstall, subscribeInstall,
   type InstallPlatform,
 } from "../services/pwaInstall";
 
@@ -15,6 +15,7 @@ type InstallContextValue = {
   available: boolean;
   snoozed: boolean;
   open: boolean;
+  installing: boolean;
   openGuide(): void;
   snooze(): void;
 };
@@ -28,23 +29,24 @@ export const usePwaInstall = () => {
 
 export const PwaInstallProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   useLanguage();
+  const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("installGuide") : null;
   const install = React.useSyncExternalStore(subscribeInstall, getInstallSnapshot);
   const [standalone, setStandalone] = React.useState(() => isStandalonePwa() || document.body.classList.contains("pwa-standalone"));
   const [snoozed, setSnoozed] = React.useState(() => {
+    if (preview === "ios" || preview === "android") return false;
     try { return readInstallSnooze(window.localStorage); } catch { return false; }
   });
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(preview === "ios");
   const [installing, setInstalling] = React.useState(false);
-  const [installError, setInstallError] = React.useState(false);
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const closeRef = React.useRef<HTMLButtonElement>(null);
   const openerRef = React.useRef<HTMLElement | null>(null);
 
-  const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("installGuide") : null;
   const platform: InstallPlatform | null = preview === "ios" || preview === "android" ? preview : getInstallPlatform(navigator);
   const embedded = isEmbeddedBrowser(navigator.userAgent);
-  const available = Boolean(platform) && !standalone && !install.installed;
-  const showGuide = available && open;
+  const safari = preview === "ios" || isIOSSafari(navigator.userAgent);
+  const available = canOfferInstall({ platform, standalone, installed: install.installed, nativePrompt: Boolean(install.prompt), embedded });
+  const showGuide = platform === "ios" && available && open;
 
   React.useEffect(() => {
     const media = window.matchMedia("(display-mode: standalone)");
@@ -64,11 +66,22 @@ export const PwaInstallProvider: React.FC<React.PropsWithChildren> = ({ children
     snooze();
   }, [snooze]);
 
-  const openGuide = React.useCallback(() => {
+  const openGuide = React.useCallback(async () => {
+    if (!available || installing) return;
+    if (platform === "android") {
+      setInstalling(true);
+      // Invoke inside this click's user activation, with no intermediate sheet.
+      try {
+        const result = await requestPwaInstall();
+        if (result === "dismissed") snooze();
+      } finally {
+        setInstalling(false);
+      }
+      return;
+    }
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setInstallError(false);
     setOpen(true);
-  }, []);
+  }, [available, installing, platform, snooze]);
 
   React.useEffect(() => {
     if (!showGuide) return;
@@ -95,52 +108,37 @@ export const PwaInstallProvider: React.FC<React.PropsWithChildren> = ({ children
     };
   }, [showGuide, closeGuide]);
 
-  const installNoma = async () => {
-    if (installing) return;
-    setInstalling(true);
-    setInstallError(false);
-    const result = await requestPwaInstall();
-    setInstalling(false);
-    if (result === "unavailable") setInstallError(true);
-    else closeGuide();
-  };
-
   const iosSteps = [
-    { icon: <Share />, title: "Tap Share", text: "Find it in Safari’s toolbar or page menu." },
-    { icon: <SquarePlus />, title: "Add to Home Screen", text: "Scroll down the share menu to find it." },
-    { icon: <ArrowDownToLine />, title: "Tap Add", text: "If shown, keep “Open as Web App” on. Then open noma from your Home Screen." },
-  ];
-  const androidSteps = [
-    { icon: <Ellipsis />, title: "Open the browser menu", text: "Tap the menu beside the address bar." },
-    { icon: <SquarePlus />, title: "Add to Home screen", text: "Choose “Install app” or “Add to Home screen”, then confirm." },
-    { icon: <ArrowDownToLine />, title: "Open noma", text: "Find noma on your Home Screen and tap to open." },
+    { icon: <Share />, title: "Tap Share" },
+    { icon: <SquarePlus />, title: "Tap Add to Home Screen" },
+    { icon: <Check />, title: "Tap Add" },
   ];
 
   return (
-    <InstallContext.Provider value={{ available, snoozed, open: showGuide, openGuide, snooze }}>
+    <InstallContext.Provider value={{ available, snoozed, open: showGuide, installing, openGuide, snooze }}>
       {children}
       {showGuide && createPortal(
         <div className="noma-install-overlay" onClick={(event) => { if (event.target === event.currentTarget) closeGuide(); }}>
           <div ref={dialogRef} className="noma-install-sheet" role="dialog" aria-modal="true" aria-labelledby="noma-install-title" aria-describedby="noma-install-description" aria-busy={installing}>
             <button ref={closeRef} className="noma-install-close" type="button" onClick={closeGuide} aria-label="Close installation guide"><CloseIcon /></button>
-            <img className="noma-install-app-icon" src="/icons/noma-app-icon-180.png" alt="" />
-            <h2 id="noma-install-title">{t("Give noma a home.")}</h2>
-            <p id="noma-install-description">{t("A full-screen space, one tap away.")}</p>
-            {embedded && <p className="noma-install-note">{t("Open this page in {browser} first using this browser’s menu, then follow the steps below.", { browser: platform === "ios" ? "Safari" : "Chrome" })}</p>}
-            <ol className="noma-install-steps">
-              {(platform === "ios" ? iosSteps : androidSteps).map((step, index) => (
+            <div className="noma-install-heading">
+              <img className="noma-install-app-icon" src="/icons/noma-app-icon-180.png" alt="" />
+              <div>
+                <h2 id="noma-install-title">{t("Give noma a home.")}</h2>
+                <p id="noma-install-description">{t("A full-screen space, one tap away.")}</p>
+              </div>
+            </div>
+            {safari ? <ol className="noma-install-steps">
+              {iosSteps.map((step, index) => (
                 <li key={step.title}>
                   <span className="noma-install-step-icon" aria-hidden="true">{step.icon}</span>
-                  <div><h3>{index + 1}. {t(step.title)}</h3><p>{t(step.text)}</p></div>
+                  <span><span className="noma-install-step-number" aria-hidden="true">{index + 1}.</span> {index === 1
+                    ? <>{t("Tap")} <strong>{t("Add to Home Screen")}</strong></>
+                    : t(step.title)}</span>
                 </li>
               ))}
-            </ol>
-            {installError && <p className="noma-install-note" role="status">{t("Use your browser’s menu to add noma instead.")}</p>}
-            {install.prompt && !embedded ? (
-              <button className="noma-install-primary" type="button" onClick={() => void installNoma()} disabled={installing}>{installing ? t("Opening…") : t("Install noma")}</button>
-            ) : (
-              <button className="noma-install-primary" type="button" onClick={closeGuide} disabled={installing}>{installing ? t("Opening…") : t("Got it")}</button>
-            )}
+            </ol> : <p className="noma-install-browser-note"><Compass aria-hidden="true" />{t("Open in Safari to add noma.")}</p>}
+            <button className="noma-install-primary" type="button" onClick={closeGuide}>{t("Got it")}</button>
           </div>
         </div>, document.body,
       )}
@@ -149,13 +147,13 @@ export const PwaInstallProvider: React.FC<React.PropsWithChildren> = ({ children
 };
 
 export const PwaInstallNudge: React.FC<{ active: boolean }> = ({ active }) => {
-  const { available, snoozed, open, openGuide, snooze } = usePwaInstall();
+  const { available, snoozed, open, installing, openGuide, snooze } = usePwaInstall();
   if (!active || !available || snoozed || open) return null;
   return createPortal(
     <aside className="noma-install-nudge" aria-label="Add noma to your Home Screen">
       <img src="/icons/noma-app-icon-180.png" alt="" />
-      <div className="noma-install-nudge-copy"><p>{t("Add to Home Screen")}</p><p>{t("Organize and find, anywhere.")}</p></div>
-      <GradientPillButton onClick={openGuide} aria-label="Add noma to Home Screen">{t("Add")}</GradientPillButton>
+      <div className="noma-install-nudge-copy"><p>{t("A full-screen space, one tap away.")}</p></div>
+      <GradientPillButton onClick={() => void openGuide()} disabled={installing} aria-label="Add noma to Home Screen">{installing ? t("Opening…") : t("Add")}</GradientPillButton>
       <button className="noma-install-dismiss" type="button" onClick={snooze} aria-label="Dismiss installation reminder"><span><CloseIcon /></span></button>
     </aside>, document.body,
   );

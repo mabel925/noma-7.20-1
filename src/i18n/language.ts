@@ -90,6 +90,7 @@ const zh: Record<string, string> = {
   "Add to Home screen": "添加到主屏幕", "Organize and find, anywhere.": "随时收纳，随处寻物。", "Add": "添加",
   "Give noma a home.": "把 noma 放到主屏幕。", "A full-screen space, one tap away.": "轻轻一点，开启全屏体验。",
   "Tap Share": "点击分享", "Find it in Safari’s toolbar or page menu.": "在 Safari 工具栏或页面菜单中找到分享按钮。",
+  "Tap": "点击", "Open in Safari to add noma.": "在 Safari 中打开，即可添加 noma。",
   "Scroll down the share menu to find it.": "在分享菜单中向下滑动找到它。", "Tap Add": "点击添加",
   "If shown, keep “Open as Web App” on. Then open noma from your Home Screen.": "如有“作为网页 App 打开”选项，请保持开启。然后从主屏幕打开 noma。",
   "Open the browser menu": "打开浏览器菜单", "Tap the menu beside the address bar.": "点击地址栏旁的菜单。",

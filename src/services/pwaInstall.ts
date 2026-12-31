@@ -10,6 +10,20 @@ export const getInstallPlatform = (device: DeviceInfo): InstallPlatform | null =
 export const isEmbeddedBrowser = (userAgent: string) =>
   /MicroMessenger|FBAN|FBAV|Instagram|\bLine\/|; wv\)/i.test(userAgent);
 
+export const isIOSSafari = (userAgent: string) =>
+  /Version\/[\d.]+.*Safari\//.test(userAgent) &&
+  !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(userAgent) && !isEmbeddedBrowser(userAgent);
+
+export const canOfferInstall = ({ platform, standalone, installed, nativePrompt, embedded }: {
+  platform: InstallPlatform | null;
+  standalone: boolean;
+  installed: boolean;
+  nativePrompt: boolean;
+  embedded: boolean;
+}) => !standalone && !installed && (
+  platform === "ios" || (platform === "android" && nativePrompt && !embedded)
+);
+
 export const INSTALL_NUDGE_KEY = "noma-install-dismissed-until";
 export const INSTALL_NUDGE_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
